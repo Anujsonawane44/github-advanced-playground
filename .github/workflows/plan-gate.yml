@@ -1,20 +1,58 @@
-# File: .github/workflows/plan-gate.yml
 name: Plan Gate
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
 
 jobs:
   require-plan:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Require plan artifact
+    steps:
+      - name: Validate PR description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+
         run: |
-          if [ ! -f ".github/pull_request_template.md" ]; then
-            echo ".github/pull_request_template.md is required for this pull request."
-            exit 1
-          fi
-          echo ".github/pull_request_template.md found."
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          body = os.environ.get("PR_BODY", "")
+
+          required_fields = [
+              "Goal",
+              "Scope (paths/files)",
+              "Risks + mitigations",
+              "Rollback / escalation plan"
+          ]
+
+          errors = []
+
+          for field in required_fields:
+              pattern = (
+                  r"(?m)^[ \t]*-[ \t]+\*\*"
+                  + re.escape(field)
+                  + r":\*\*[ \t]*(.+)$"
+              )
+
+              match = re.search(pattern, body)
+
+              if not match or not match.group(1).strip():
+                  errors.append(field)
+
+          if errors:
+              print("Missing required fields:")
+
+              for field in errors:
+                  print(f"- {field}")
+
+              sys.exit(1)
+
+          print("All required plan fields are present.")
+          PY
